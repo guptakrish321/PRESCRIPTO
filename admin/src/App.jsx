@@ -17,8 +17,9 @@ import DoctorProfile from "./pages/Doctor/DoctorProfile";
 
 const App = () => {
   const { aToken } = useContext(AdminContext);
+  const { dToken } = useContext(DoctorContext);
 
-  return aToken ? (
+  return aToken  || dToken? (
     <div className="bg-[#F8F9FD]">
    
    <ToastContainer />
