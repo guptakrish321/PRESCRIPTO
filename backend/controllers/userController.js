@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
 import { v2 as cloudinary } from "cloudinary";
 import doctorModel from "../models/doctorModel.js";
 import appointmentModel from "../models/appointmentModel.js";
-import razorpay from 'razorpay'
+import crypto from "crypto";
 
 // API to register user
 const registerUser = async (req, res) => {
@@ -127,6 +127,7 @@ const updateProfile = async (req, res) => {
     });
   }
 };
+
 // API to book appointment
 const bookAppointment = async (req, res) => {
   try {
@@ -193,6 +194,7 @@ const listAppointment = async (req, res) => {
     res.json({ success: false, message: error.message });
   }
 };
+
 const cancelAppointment = async (req, res) => {
   try {
     const userId = req.userId;
@@ -210,9 +212,7 @@ const cancelAppointment = async (req, res) => {
     });
 
     // releasing doctor slot
-
     const { docId, slotDate, slotTime } = appointmentData;
-
     const doctorData = await doctorModel.findById(docId);
 
     let slots_booked = doctorData.slots_booked;
@@ -230,19 +230,23 @@ const cancelAppointment = async (req, res) => {
   }
 };
 
-const razorpayInstance = new razorpay
-  ({
-    key_id: process.env.RAZORPAY_KEY_ID,
-    key_secret: process.env.RAZORPAY_KEY_SECRET
+// Helper function to generate HMAC-SHA256 signature dynamically for eSewa v2
+const generateEsewaSignature = (fields, secretKey) => {
+  // fields should be an object containing the keys and values, plus signed_field_names
+  const signedFieldNames = fields.signed_field_names.split(',');
+  const messageParts = signedFieldNames.map(field => `${field}=${fields[field]}`);
+  const message = messageParts.join(',');
 
-  })
+  const hmac = crypto.createHmac('sha256', secretKey);
+  hmac.update(message);
+  return hmac.digest('base64');
+};
 
-//api to make payment of appointment using razorpay
-const paymentRazorpay = async (req, res) => {
-
+// API to initiate eSewa payment
+const paymentEsewa = async (req, res) => {
   try {
-    const { appointmentId } = req.body
-    const appointmentData = await appointmentModel.findById(appointmentId)
+    const { appointmentId } = req.body;
+    const appointmentData = await appointmentModel.findById(appointmentId);
 
     if (!appointmentData || appointmentData.cancelled) {
       return res.json({
@@ -250,52 +254,95 @@ const paymentRazorpay = async (req, res) => {
         message: "Appointment Cancelled or not found",
       });
     }
-    //CREATING OPTIONS FOR RAZORPAY PAYMENT
 
-    const options = {
-      amount: appointmentData.amount * 100,
-      currency: process.env.CURRENCY,
-      receipt: appointmentId,
-    }
+    // Format amount cleanly to 2 decimal places as required by eSewa v2
+    const amountStr = appointmentData.amount.toFixed(2);
+    const transactionUuid = `${appointmentId}-${Date.now()}`;
 
-    // CREATION OF AN ORDER
-    const order = await razorpayInstance.orders.create(options)
-    res.json({ success: true, order })
+    // Save transactionUuid to appointment model for tracking
+    await appointmentModel.findByIdAndUpdate(appointmentId, { transactionUuid });
 
+    const signedFieldNames = "total_amount,transaction_uuid,product_code";
+    
+    const signaturePayload = {
+      total_amount: amountStr,
+      transaction_uuid: transactionUuid,
+      product_code: process.env.ESEWA_PRODUCT_CODE,
+      signed_field_names: signedFieldNames
+    };
 
+    const signature = generateEsewaSignature(signaturePayload, process.env.ESEWA_SECRET_KEY);
+
+    const formData = {
+      amount: amountStr,
+      tax_amount: "0.00",
+      total_amount: amountStr,
+      transaction_uuid: transactionUuid,
+      product_code: process.env.ESEWA_PRODUCT_CODE,
+      product_service_charge: "0.00",
+      product_delivery_charge: "0.00",
+      success_url: `${process.env.BACKEND_URL}/api/user/verify-esewa`,
+      failure_url: `${process.env.FRONTEND_URL}/my-appointments?status=failed`,
+      signed_field_names: signedFieldNames,
+      signature: signature,
+      esewa_payment_url: process.env.ESEWA_URL
+    };
+
+    res.json({ success: true, formData });
   } catch (error) {
-
     console.log(error);
     res.json({ success: false, message: error.message });
   }
+};
 
+// API to verify eSewa payment redirect callback
+const verifyEsewa = async (req, res) => {
+  try {
+    // eSewa sends data as POST body or query parameter
+    const data = req.body?.data || req.query?.data;
 
+    if (!data) {
+      return res.redirect(`${process.env.FRONTEND_URL}/my-appointments?status=failed`);
+    }
 
-}
-//API TO VERIFY PAYMENT OF RAZORPAY
-const verifyRazorpay=async(req,res)=>
-{
+    let decodedData;
+    try {
+      decodedData = JSON.parse(Buffer.from(data, 'base64').toString('utf-8'));
+    } catch (e) {
+      // If Base64 decode fails, try direct JSON parse
+      decodedData = typeof data === 'string' ? JSON.parse(data) : data;
+    }
 
-  try{
-  const {razorpay_order_id}=req.body
-  const orderInfo=await razorpayInstance.orders.fetch(razorpay_order_id)
-  
-if(orderInfo.status === 'paid')
-{
-await appointmentModel.findByIdAndUpdate(orderInfo.receipt,{payment:true})
-res.json({success:true,message:"payment Successful"})
+    const { transaction_uuid, signature, signed_field_names, status } = decodedData;
 
-}else{
-  res.json({success:false,message:"payment failed"})
-}
+    if (!transaction_uuid || !signature || !signed_field_names) {
+      return res.redirect(`${process.env.FRONTEND_URL}/my-appointments?status=failed`);
+    }
 
+    // Generate expected signature dynamically using all fields returned in signed_field_names
+    const expectedSignature = generateEsewaSignature(decodedData, process.env.ESEWA_SECRET_KEY);
 
-  }catch(error)
-  {
-console.log(error);
-    res.json({ success: false, message: error.message });
+    if (expectedSignature === signature && status === 'COMPLETE') {
+      const appointmentId = transaction_uuid.split('-')[0];
+      await appointmentModel.findByIdAndUpdate(appointmentId, { payment: true });
+      return res.redirect(`${process.env.FRONTEND_URL}/my-appointments?status=success`);
+    } else {
+      return res.redirect(`${process.env.FRONTEND_URL}/my-appointments?status=failed`);
+    }
+  } catch (error) {
+    console.log(error);
+    return res.redirect(`${process.env.FRONTEND_URL}/my-appointments?status=failed`);
   }
-}
+};
 
-
-export { registerUser, loginUser, getProfile, updateProfile, bookAppointment, listAppointment, cancelAppointment,paymentRazorpay,verifyRazorpay };
+export { 
+  registerUser, 
+  loginUser, 
+  getProfile, 
+  updateProfile, 
+  bookAppointment, 
+  listAppointment, 
+  cancelAppointment, 
+  paymentEsewa, 
+  verifyEsewa 
+};

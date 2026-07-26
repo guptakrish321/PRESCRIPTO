@@ -1,4 +1,4 @@
-import {createContext,useState} from 'react';
+import {createContext,useState,useEffect} from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 export const AdminContext = createContext()
@@ -8,6 +8,7 @@ const AdminContextProvider = (props) => {
 
    const [doctors, setDoctors] = useState([]);
    const [appointments, setAppointments] = useState([])
+   const [messageCount, setMessageCount] = useState(0);
    const backendUrl = import.meta.env.VITE_BACKEND_URL;
  const [dashData, setDashData] = useState(false);
 
@@ -64,6 +65,19 @@ const getAllAppointments = async () => {
     }
   };
 
+const getMessageCount = async () => {
+    try {
+      const { data } = await axios.get(`${backendUrl}/api/contact/list`, {
+        headers: { aToken },
+      });
+      if (data.success) {
+        setMessageCount(data.messages.length);
+      }
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
 const cancelAppointment = async (appointmentId) => {
     try {
       const { data } = await axios.post(
@@ -98,10 +112,12 @@ const cancelAppointment = async (appointmentId) => {
     }
   };
 
+  useEffect(() => {
+    if (aToken) {
+      getMessageCount();
+    }
+  }, [aToken]);
 
-
-
-  
    const value = {
     aToken,
     setAToken,
@@ -115,6 +131,8 @@ const cancelAppointment = async (appointmentId) => {
      cancelAppointment,
       dashData,
     getDashData,
+    messageCount,
+    getMessageCount,
    }
     return (
         <AdminContext.Provider value={value}>
