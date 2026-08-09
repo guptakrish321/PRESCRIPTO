@@ -6,6 +6,7 @@ import { v2 as cloudinary } from "cloudinary";
 import doctorModel from "../models/doctorModel.js";
 import appointmentModel from "../models/appointmentModel.js";
 import crypto from "crypto";
+import transporter from "../config/nodemailer.js";
 
 // API to register user
 const registerUser = async (req, res) => {
@@ -334,6 +335,82 @@ const verifyEsewa = async (req, res) => {
     return res.redirect(`${process.env.FRONTEND_URL}/my-appointments?status=failed`);
   }
 };
+// API to send password reset OTP
+const sendResetOtp = async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.json({ success: false, message: "Email is required" });
+    }
+
+    const user = await userModel.findOne({ email });
+    if (!user) {
+      return res.json({ success: false, message: "User does not exist" });
+    }
+
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+
+    user.resetOtp = otp;
+    user.resetOtpExpireAt = Date.now() + 2 * 60 * 1000; // 15 minutes
+    await user.save();
+
+    const mailOptions = {
+      from: process.env.EMAIL_USER,
+      to: user.email,
+      subject: "Password Reset OTP - HamroDoctor",
+      text: `Your OTP for resetting your hamrodoctor password is ${otp}. It is valid for 15 minutes.`,
+    };
+
+    await transporter.sendMail(mailOptions);
+
+    res.json({ success: true, message: "OTP sent to your email" });
+  } catch (error) {
+    console.log(error);
+    res.json({ success: false, message: error.message });
+  }
+};
+
+// API to verify OTP and reset password
+const resetPassword = async (req, res) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+
+    if (!email || !otp || !newPassword) {
+      return res.json({ success: false, message: "Missing Details" });
+    }
+
+    if (newPassword.length < 8) {
+      return res.json({ success: false, message: "Enter a strong password" });
+    }
+
+    const user = await userModel.findOne({ email });
+    if (!user) {
+      return res.json({ success: false, message: "User does not exist" });
+    }
+
+    if (!user.resetOtp || user.resetOtp !== otp) {
+      return res.json({ success: false, message: "Invalid OTP" });
+    }
+
+    if (user.resetOtpExpireAt < Date.now()) {
+      return res.json({ success: false, message: "OTP has expired" });
+    }
+
+    const salt = await bycrypt.genSalt(10);
+    const hashedPassword = await bycrypt.hash(newPassword, salt);
+
+    user.password = hashedPassword;
+    user.resetOtp = "";
+    user.resetOtpExpireAt = 0;
+    await user.save();
+
+    res.json({ success: true, message: "Password reset successfully" });
+  } catch (error) {
+    console.log(error);
+    res.json({ success: false, message: error.message });
+  }
+};
 
 export { 
   registerUser, 
@@ -344,5 +421,7 @@ export {
   listAppointment, 
   cancelAppointment, 
   paymentEsewa, 
-  verifyEsewa 
+  verifyEsewa ,
+  sendResetOtp,
+  resetPassword
 };

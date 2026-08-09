@@ -5,7 +5,7 @@ export const AdminContext = createContext()
 
 const AdminContextProvider = (props) => {
   const [aToken, setAToken] = useState( localStorage.getItem("aToken") ? localStorage.getItem("aToken") : "")
-
+const [needsReassignmentList, setNeedsReassignmentList] = useState([]);
    const [doctors, setDoctors] = useState([]);
    const [appointments, setAppointments] = useState([])
    const [messageCount, setMessageCount] = useState(0);
@@ -111,6 +111,40 @@ const cancelAppointment = async (appointmentId) => {
       toast.error(error.message);
     }
   };
+  
+
+const getNeedsReassignment = async () => {
+  try {
+    const { data } = await axios.get(backendUrl + "/api/admin/needs-reassignment", {
+      headers: { aToken },
+    });
+    if (data.success) {
+      setNeedsReassignmentList(data.appointments);
+    } else {
+      toast.error(data.message);
+    }
+  } catch (error) {
+    toast.error(error.message);
+  }
+};
+
+const reassignAppointment = async (appointmentId, newDocId) => {
+  try {
+    const { data } = await axios.post(
+      backendUrl + "/api/admin/reassign-appointment",
+      { appointmentId, newDocId },
+      { headers: { aToken } }
+    );
+    if (data.success) {
+      toast.success(data.message);
+      getNeedsReassignment();
+    } else {
+      toast.error(data.message);
+    }
+  } catch (error) {
+    toast.error(error.message);
+  }
+};
 
   useEffect(() => {
     if (aToken) {
@@ -133,6 +167,9 @@ const cancelAppointment = async (appointmentId) => {
     getDashData,
     messageCount,
     getMessageCount,
+    needsReassignmentList,
+getNeedsReassignment,
+reassignAppointment,
    }
     return (
         <AdminContext.Provider value={value}>

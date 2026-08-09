@@ -16,7 +16,7 @@ import { DoctorContext } from "./context/DoctorContext";
 import DoctorDashboard from "./pages/Doctor/DoctorDashboard";
 import DoctorAppointments from "./pages/Doctor/DoctorAppointments";
 import DoctorProfile from "./pages/Doctor/DoctorProfile";
-
+import NeedsReassignment from "./pages/Admin/NeedsReassignment";
 const App = () => {
   const { aToken } = useContext(AdminContext);
   const { dToken } = useContext(DoctorContext);
@@ -36,6 +36,7 @@ const App = () => {
            <Route path="/doctor-list" element={<DoctorsList />} />
            <Route path="/messages" element={<Messages />} />
            <Route path="/subscribers" element={<Subscribers />} />
+           <Route path="/needs-reassignment" element={<NeedsReassignment />} />
            {/* Doctor Route */}
            <Route path="/doctor-dashboard" element={<DoctorDashboard />} />
            <Route path="/doctor-appointments" element={<DoctorAppointments />} />

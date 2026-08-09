@@ -88,6 +88,19 @@ const Sidebar = () => {
             <p className="hidden md:block">Subscribers</p>
           </NavLink>
 
+          {/* Needs Reassignment Link */}
+          <NavLink
+            className={({ isActive }) =>
+              `flex items-center gap-3 py-3.5 px-3 md:px-9 md:min-w-72 cursor-pointer ${
+                isActive ? "bg-[#F2F3FF] border-r-4 border-primary" : ""
+              }`
+            }
+            to={"/needs-reassignment"}
+          >
+            <svg className="w-5 h-5 fill-current text-slate-500" viewBox="0 0 24 24"><path d="M12 4c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-2.7 0-8 1.34-8 4v2h16v-2c0-2.66-5.3-4-8-4z"/></svg>
+            <p className="hidden md:block">Reassignments</p>
+          </NavLink>
+
         </ul>
       )}
 

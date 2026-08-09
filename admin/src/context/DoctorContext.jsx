@@ -107,6 +107,25 @@ const DoctorContextProvider = (props) => {
       toast.error(error.message);
     }
   };
+  const approveAppointment = async (appointmentId) => {
+    try {
+      const { data } = await axios.post(
+        backendUrl + "/api/doctor/approve-appointment",
+        { appointmentId },
+        { headers: { dToken } }
+      );
+
+      if (data.success) {
+        toast.success(data.message);
+        getAppointments();
+      } else {
+        toast.error(data.message);
+      }
+    } catch (error) {
+      console.log(error);
+      toast.error(error.message);
+    }
+  };
 
     const value = {
         dToken,
@@ -117,6 +136,7 @@ appointments,
     getAppointments,
      completeAppointment,
     cancelAppointment,
+     approveAppointment,
      dashData,
     setDashData,
     getDashData,

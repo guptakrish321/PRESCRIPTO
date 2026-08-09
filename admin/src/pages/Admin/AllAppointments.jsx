@@ -4,13 +4,9 @@ import { AppContext } from "../../context/AppContext";
 import { assets } from "../../assets/assets";
 
 const AllAppointments = () => {
-
-
-
-
-  const { aToken, appointments, getAllAppointments, cancelAppointment, } =
+  const { aToken, appointments, getAllAppointments, cancelAppointment } =
     useContext(AdminContext);
-     const { calculateAge , slotDateFormat, currency,} = useContext(AppContext);
+  const { calculateAge, slotDateFormat, currency } = useContext(AppContext);
 
   useEffect(() => {
     if (aToken) {
@@ -22,18 +18,20 @@ const AllAppointments = () => {
     <div className="w-full max-w-6xl m-5">
       <p className="mb-3 text-lg font-medium">All Appointments</p>
       <div className="bg-white border rounded text-sm max-h-[80vh] min-h-[60vh] overflow-y-scroll">
-        <div className="hidden sm:grid grid-cols-[0.5fr_3fr_1fr_3fr_3fr_1fr_1fr] grid-flow-col py-3 px-6 border-b">
+        {/* Updated grid columns to include Payment */}
+        <div className="hidden sm:grid grid-cols-[0.5fr_3fr_1fr_3fr_3fr_1fr_1fr_1fr] grid-flow-col py-3 px-6 border-b">
           <p>#</p>
           <p>Patient</p>
           <p>Age</p>
           <p>Date & Time</p>
           <p>Doctor</p>
           <p>Fees</p>
+          <p>Payment</p>
           <p>Actions</p>
         </div>
-         {appointments.map((item, index) => (
+        {appointments.map((item, index) => (
           <div
-            className="flex flex-wrap justify-between max-sm:gap-2 sm:grid sm:grid-cols-[0.5fr_3fr_1fr_3fr_3fr_1fr_1fr] items-center text-gray-500 py-3 px-6 border-b hover:bg-gray-50"
+            className="flex flex-wrap justify-between max-sm:gap-2 sm:grid sm:grid-cols-[0.5fr_3fr_1fr_3fr_3fr_1fr_1fr_1fr] items-center text-gray-500 py-3 px-6 border-b hover:bg-gray-50"
             key={index}
           >
             <p className="max-sm:hidden">{index + 1}</p>
@@ -45,11 +43,11 @@ const AllAppointments = () => {
               />{" "}
               <p>{item.userData.name}</p>
             </div>
-              <p className="max-sm:hidden">{calculateAge(item.userData.dob)}</p>
-               <p>
+            <p className="max-sm:hidden">{calculateAge(item.userData.dob)}</p>
+            <p>
               {slotDateFormat(item.slotDate)}, {item.slotTime}
             </p>
-             <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2">
               <img
                 className="w-8 rounded-full bg-gray-200"
                 src={item.docData.image}
@@ -57,10 +55,24 @@ const AllAppointments = () => {
               />{" "}
               <p>{item.docData.name}</p>
             </div>
-             <p>
+            <p>
               {currency}
               {item.amount}
             </p>
+            
+            {/* Payment Method Display */}
+            <div>
+              {item.payment ? (
+                <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-1 rounded">
+                  Paid
+                </span>
+              ) : (
+                <span className="text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-1 rounded">
+               Unpaid
+                </span>
+              )}
+            </div>
+
             {item.cancelled ? (
               <p className="text-red-400 text-xs font-medium">Cancelled</p>
             ) : item.isCompleted ? (
@@ -73,11 +85,11 @@ const AllAppointments = () => {
                 alt=""
               />
             )}
-            </div>
-         ))}
+          </div>
+        ))}
       </div>
     </div>
-  )
-}
+  );
+};
 
-export default AllAppointments
+export default AllAppointments;

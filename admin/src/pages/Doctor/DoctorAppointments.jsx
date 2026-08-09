@@ -11,6 +11,7 @@ const DoctorAppointments = () => {
     getAppointments,
     completeAppointment,
     cancelAppointment,
+    approveAppointment,
 
   } = useContext(DoctorContext);
   const { calculateAge, slotDateFormat, currency } = useContext(AppContext);
@@ -26,20 +27,21 @@ const DoctorAppointments = () => {
     <div className="w-full max-w-6xl m-5">
       <p className="mb-3 text-lg font-medium">All Appointments</p>
 
-      <div className="bg-white border rounded text-sm max-h-[80vh] min-h-[50vh]">
-        <div className="max-sm:hidden grid grid-cols-[0.5fr_2fr_1fr_1fr_3fr_1fr_1fr] gap-1 py-3 px-6 border-b">
+      <div className="bg-white border rounded text-sm max-h-[80vh] min-h-[50vh] overflow-y-auto">
+        <div className="max-sm:hidden grid grid-cols-[0.5fr_2fr_1fr_1fr_3fr_1fr_1fr_1fr] gap-1 py-3 px-6 border-b">
           <p>#</p>
           <p>Patient</p>
           <p>Payment</p>
           <p>Age</p>
           <p>Date & Time</p>
           <p>Fees</p>
+          <p>Status</p>
           <p>Action</p>
         </div>
 
-        {appointments.reverse().map((item, index) => (
+        {appointments.slice().reverse().map((item, index) => (
           <div
-            className="flex flex-wrap justify-between max-sm:gap-5 max-sm:text-base sm:grid grid-cols-[0.5fr_2fr_1fr_1fr_3fr_1fr_1fr] gap-1 items-center text-gray-500 py-3 px-6 border-b hover:bg-gray-50"
+            className="flex flex-wrap justify-between max-sm:gap-5 max-sm:text-base sm:grid grid-cols-[0.5fr_2fr_1fr_1fr_3fr_1fr_1fr_1fr] gap-1 items-center text-gray-500 py-3 px-6 border-b hover:bg-gray-50"
             key={index}
           >
             <p className="max-sm:hidden">{index + 1}</p>
@@ -66,23 +68,53 @@ const DoctorAppointments = () => {
               {currency}
               {item.amount}
             </p>
-               {item.cancelled ? (
-              <p className="text-red-400 text-xs font-medium">Cancelled</p>
+
+            {/* Approval status badge */}
+            <div>
+              {item.cancelled ? (
+                <p className="text-red-400 text-xs font-medium">Cancelled</p>
+              ) : item.isCompleted ? (
+                <p className="text-green-500 text-xs font-medium">Completed</p>
+              ) : item.isApproved ? (
+                <p className="text-green-600 text-xs font-medium">Approved</p>
+              ) : (
+                <p className="text-yellow-500 text-xs font-medium">Pending Approval</p>
+              )}
+            </div>
+
+            {/* Action buttons */}
+            {item.cancelled ? (
+              <p className="text-red-400 text-xs font-medium">-</p>
             ) : item.isCompleted ? (
-              <p className="text-green-500 text-xs font-medium">Completed</p>
+              <p className="text-green-500 text-xs font-medium">-</p>
+            ) : !item.isApproved ? (
+              <div className="flex items-center gap-2">
+                <img
+                  onClick={() => cancelAppointment(item._id)}
+                  className="w-10 cursor-pointer"
+                  src={assets.cancel_icon}
+                  alt="Cancel"
+                />
+                <button
+                  onClick={() => approveAppointment(item._id)}
+                  className="text-xs bg-primary text-white px-3 py-1.5 rounded-full whitespace-nowrap"
+                >
+                  Approve
+                </button>
+              </div>
             ) : (
               <div className="flex">
                 <img
                   onClick={() => cancelAppointment(item._id)}
                   className="w-10 cursor-pointer"
                   src={assets.cancel_icon}
-                  alt=""
+                  alt="Cancel"
                 />
                 <img
                   onClick={() => completeAppointment(item._id)}
                   className="w-10 cursor-pointer"
                   src={assets.tick_icon}
-                  alt=""
+                  alt="Complete"
                 />
               </div>
             )}

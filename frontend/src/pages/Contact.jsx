@@ -198,7 +198,7 @@ const Contact = () => {
                     <input
                       type="text"
                       name="fullName"
-                      placeholder="John Doe"
+                      placeholder="enter your name"
                       value={formData.fullName}
                       onChange={handleChange}
                       disabled={status.loading}
@@ -211,7 +211,7 @@ const Contact = () => {
                     <input
                       type="email"
                       name="email"
-                      placeholder="you@example.com"
+                      placeholder="enter your gmail"
                       value={formData.email}
                       onChange={handleChange}
                       disabled={status.loading}
@@ -227,7 +227,7 @@ const Contact = () => {
                     <input
                       type="tel"
                       name="phone"
-                      placeholder="+977 9800000000"
+                      placeholder="enter your phone number"
                       value={formData.phone}
                       onChange={handleChange}
                       disabled={status.loading}

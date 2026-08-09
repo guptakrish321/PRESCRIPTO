@@ -8,7 +8,9 @@ import {
   listAppointment, 
   cancelAppointment, 
   paymentEsewa, 
-  verifyEsewa 
+  verifyEsewa ,
+  sendResetOtp,
+  resetPassword
 } from "../controllers/userController.js";
 import authUser from "../middlewares/authUser.js";
 import upload from "../middlewares/multer.js";
@@ -34,5 +36,10 @@ userRouter.post("/cancel-appointment", authUser, cancelAppointment);
 userRouter.post("/payment-esewa", authUser, paymentEsewa);
 userRouter.get("/verify-esewa", verifyEsewa);
 userRouter.post("/verify-esewa", verifyEsewa);
+
+// Forgot password routes
+userRouter.post("/send-reset-otp", sendResetOtp);
+userRouter.post("/reset-password", resetPassword);
+
 
 export default userRouter;

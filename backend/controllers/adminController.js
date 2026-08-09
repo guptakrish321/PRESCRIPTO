@@ -5,6 +5,8 @@ import doctorModel from "../models/doctorModel.js";
 import jwt from "jsonwebtoken";
 import appointmentModel from "../models/appointmentModel.js";
 import userModel from "../models/userModel.js";
+import adminModel from "../models/adminModel.js";
+import transporter from "../config/nodemailer.js";
 // Api for adding doctor
 const addDoctor = async (req, res) => {
   try {
@@ -91,15 +93,18 @@ const loginAdmin = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (
-      email === process.env.ADMIN_EMAIL &&
-      password === process.env.ADMIN_PASSWORD
-    ) {
-      const token = jwt.sign(email + password, process.env.JWT_SECRET);
-      res.json({ success: true, token });
-    } else {
-      res.json({ success: false, message: "Invalid credentials" });
+    const admin = await adminModel.findOne({ email });
+    if (!admin) {
+      return res.json({ success: false, message: "Invalid credentials" });
     }
+
+    const isMatch = await bcrypt.compare(password, admin.password);
+    if (!isMatch) {
+      return res.json({ success: false, message: "Invalid credentials" });
+    }
+
+    const token = jwt.sign({ id: admin._id, role: "admin" }, process.env.JWT_SECRET);
+    res.json({ success: true, token });
   } catch (error) {
     console.log(error);
     res.json({ success: false, message: error.message });
@@ -178,6 +183,179 @@ const adminDashboard = async (req, res) => {
     res.json({ success: false, message: error.message });
   }
 };
+// API to send admin password reset OTP
+const sendAdminResetOtp = async (req, res) => {
+  try {
+    const { email } = req.body;
 
+    if (!email) {
+      return res.json({ success: false, message: "Email is required" });
+    }
 
-export { addDoctor, loginAdmin, allDoctors, appointmentsAdmin,appointmentCancel,  adminDashboard, }
+    const admin = await adminModel.findOne({ email });
+    if (!admin) {
+      return res.json({ success: false, message: "Admin does not exist" });
+    }
+
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+
+    admin.resetOtp = otp;
+    admin.resetOtpExpireAt = Date.now() + 2 * 60 * 1000; // 2 minutes, same as user flow
+    await admin.save();
+
+    const mailOptions = {
+      from: `"HamroDoctor Admin" <${process.env.EMAIL_USER}>`,
+      to: admin.email,
+      subject: "Admin Password Reset OTP - HamroDoctor",
+      text: `Your OTP for resetting your HamroDoctor admin password is ${otp}. It is valid for 2 minutes.`,
+    };
+
+    await transporter.sendMail(mailOptions);
+
+    res.json({ success: true, message: "OTP sent to admin email" });
+  } catch (error) {
+    console.log(error);
+    res.json({ success: false, message: error.message });
+  }
+};
+
+// API to verify OTP and reset admin password
+const resetAdminPassword = async (req, res) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+
+    if (!email || !otp || !newPassword) {
+      return res.json({ success: false, message: "Missing Details" });
+    }
+
+    if (newPassword.length < 8) {
+      return res.json({ success: false, message: "Enter a strong password" });
+    }
+
+    const admin = await adminModel.findOne({ email });
+    if (!admin) {
+      return res.json({ success: false, message: "Admin does not exist" });
+    }
+
+    if (!admin.resetOtp || admin.resetOtp !== otp) {
+      return res.json({ success: false, message: "Invalid OTP" });
+    }
+
+    if (admin.resetOtpExpireAt < Date.now()) {
+      return res.json({ success: false, message: "OTP has expired" });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+
+    admin.password = hashedPassword;
+    admin.resetOtp = "";
+    admin.resetOtpExpireAt = 0;
+    await admin.save();
+
+    res.json({ success: true, message: "Admin password reset successfully" });
+  } catch (error) {
+    console.log(error);
+    res.json({ success: false, message: error.message });
+  }
+};
+// API to get all cancelled + paid appointments awaiting doctor reassignment
+const needsReassignment = async (req, res) => {
+  try {
+    const appointments = await appointmentModel.find({
+      cancelled: true,
+      payment: true,
+    });
+
+    res.json({ success: true, appointments });
+  } catch (error) {
+    console.log(error);
+    res.json({ success: false, message: error.message });
+  }
+};
+
+// API to reassign a cancelled+paid appointment to a new doctor
+const reassignAppointment = async (req, res) => {
+  try {
+    const { appointmentId, newDocId } = req.body;
+
+    const appointmentData = await appointmentModel.findById(appointmentId);
+    if (!appointmentData) {
+      return res.json({ success: false, message: "Appointment not found" });
+    }
+
+    if (!appointmentData.cancelled || !appointmentData.payment) {
+      return res.json({ success: false, message: "This appointment is not eligible for reassignment" });
+    }
+
+    const newDoctor = await doctorModel.findById(newDocId);
+    if (!newDoctor) {
+      return res.json({ success: false, message: "Selected doctor not found" });
+    }
+
+    if (!newDoctor.available) {
+      return res.json({ success: false, message: "Selected doctor is not currently available" });
+    }
+
+    const { slotDate, slotTime } = appointmentData;
+
+    let slots_booked = newDoctor.slots_booked;
+    if (slots_booked[slotDate] && slots_booked[slotDate].includes(slotTime)) {
+      return res.json({ success: false, message: "Selected doctor is already booked at this date/time" });
+    }
+
+    // book the slot with the new doctor
+    if (slots_booked[slotDate]) {
+      slots_booked[slotDate].push(slotTime);
+    } else {
+      slots_booked[slotDate] = [slotTime];
+    }
+    await doctorModel.findByIdAndUpdate(newDocId, { slots_booked });
+
+    // build a clean docData snapshot (same pattern as bookAppointment)
+    const newDoctorObj = newDoctor.toObject();
+    delete newDoctorObj.password;
+    delete newDoctorObj.slots_booked;
+
+    await appointmentModel.findByIdAndUpdate(appointmentId, {
+      docId: newDocId,
+      docData: newDoctorObj,
+      cancelled: false,
+      isApproved: false,
+    });
+
+    // notify the patient
+    try {
+      const { userData } = appointmentData;
+
+      await transporter.sendMail({
+        from: `"HamroDoctor" <${process.env.EMAIL_USER}>`,
+        to: userData.email,
+        subject: "Your Appointment Has Been Reassigned - HamroDoctor",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto;">
+            <h2>Your Appointment Has Been Reassigned</h2>
+            <p>Dear ${userData.name},</p>
+            <p>Your previous doctor was unable to keep your appointment. Since you already paid, we've reassigned your booking to a new doctor:</p>
+            <ul>
+              <li><strong>New Doctor:</strong> Dr. ${newDoctor.name}</li>
+              <li><strong>Speciality:</strong> ${newDoctor.speciality}</li>
+              <li><strong>Date:</strong> ${slotDate}</li>
+              <li><strong>Time:</strong> ${slotTime}</li>
+            </ul>
+            <p>This is pending confirmation from the new doctor — you'll receive another email once they approve it.</p>
+          </div>
+        `,
+      });
+    } catch (emailError) {
+      console.log("Failed to send reassignment email:", emailError.message);
+    }
+
+    res.json({ success: true, message: "Appointment reassigned successfully" });
+  } catch (error) {
+    console.log(error);
+    res.json({ success: false, message: error.message });
+  }
+};
+
+export { addDoctor, loginAdmin, allDoctors, appointmentsAdmin,appointmentCancel,  adminDashboard,sendAdminResetOtp, resetAdminPassword,needsReassignment, reassignAppointment }

@@ -13,9 +13,15 @@ const DoctorProfile = () => {
 
   const updateProfile = async () => {
     try {
+      // Validate that the fee is not negative or empty
+      if (profileData.fees === "" || Number(profileData.fees) < 0) {
+        toast.error("Appointment fee cannot be negative.");
+        return;
+      }
+
       const updateData = {
         address: profileData.address,
-        fees: profileData.fees,
+        fees: Number(profileData.fees),
         available: profileData.available,
       };
 
@@ -86,6 +92,7 @@ const DoctorProfile = () => {
                 {isEdit ? (
                   <input
                     type="number"
+                    min="0"
                     onChange={(e) =>
                       setProfileData((prev) => ({
                         ...prev,
@@ -93,6 +100,7 @@ const DoctorProfile = () => {
                       }))
                     }
                     value={profileData.fees}
+                    className="border px-2 py-1 rounded max-w-32"
                   />
                 ) : (
                   profileData.fees
@@ -113,6 +121,7 @@ const DoctorProfile = () => {
                       }))
                     }
                     value={profileData.address.line1}
+                    className="border px-2 py-1 rounded mb-1"
                   />
                 ) : (
                   profileData.address.line1
@@ -128,6 +137,7 @@ const DoctorProfile = () => {
                       }))
                     }
                     value={profileData.address.line2}
+                    className="border px-2 py-1 rounded"
                   />
                 ) : (
                   profileData.address.line2

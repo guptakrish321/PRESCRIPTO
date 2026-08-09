@@ -1,18 +1,23 @@
-import {createContext} from 'react';
+import { createContext } from 'react';
 
-export const AppContext = createContext()
+export const AppContext = createContext();
 
 const AppContextProvider = (props) => {
+  const currency = "Rs";
 
- 
-     const currency = "Rs";
-     const calculateAge = (dob) => {
+  const calculateAge = (dob) => {
+    if (!dob) return "N/A";
     const today = new Date();
     const birthDate = new Date(dob);
 
     let age = today.getFullYear() - birthDate.getFullYear();
-    return age;
+    const m = today.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    return isNaN(age) || age < 0 ? "N/A" : age;
   };
+
   const months = [
     "",
     "Jan",
@@ -29,9 +34,6 @@ const AppContextProvider = (props) => {
     "Dec",
   ];
 
-
- 
-
   const slotDateFormat = (slotDate) => {
     const dateArray = slotDate.split("_");
     return (
@@ -39,17 +41,17 @@ const AppContextProvider = (props) => {
     );
   };
 
-    const value = {
+  const value = {
+    calculateAge,
+    slotDateFormat,
+    currency,
+  };
 
- calculateAge,
-  slotDateFormat,
-   currency,
-    }
-    return (
-        <AppContext.Provider value={value}>
-            {props.children}
-        </AppContext.Provider>
-    )
-}
+  return (
+    <AppContext.Provider value={value}>
+      {props.children}
+    </AppContext.Provider>
+  );
+};
 
-export default AppContextProvider
+export default AppContextProvider;
