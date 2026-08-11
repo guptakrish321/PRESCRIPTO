@@ -282,7 +282,7 @@ const Login = () => {
                   <input
                     className="w-full bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
                     type="text"
-                    placeholder="e.g. John Doe"
+                    placeholder="enter your full name"
                     onChange={(e) => setName(e.target.value)}
                     value={name}
                     required
@@ -299,7 +299,7 @@ const Login = () => {
               <input
                 className="w-full bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
                 type="email"
-                placeholder="name@example.com"
+                placeholder="enter your email"
                 onChange={(e) => setEmail(e.target.value)}
                 value={email}
                 required
