@@ -6,10 +6,7 @@ import jwt from "jsonwebtoken";
 import appointmentModel from "../models/appointmentModel.js";
 import userModel from "../models/userModel.js";
 import adminModel from "../models/adminModel.js";
-import { Resend } from "resend";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
-
+import transporter from "../config/nodemailer.js";
 // Api for adding doctor
 const addDoctor = async (req, res) => {
   try {
@@ -113,7 +110,6 @@ const loginAdmin = async (req, res) => {
     res.json({ success: false, message: error.message });
   }
 };
-
 // API to get all doctors list for admin panel
 const allDoctors = async (req, res) => {
   try {
@@ -148,6 +144,7 @@ const appointmentCancel = async (req, res) => {
     });
 
     // releasing doctor slot
+
     const { docId, slotDate, slotTime } = appointmentData;
 
     const doctorData = await doctorModel.findById(docId);
@@ -166,7 +163,6 @@ const appointmentCancel = async (req, res) => {
     res.json({ success: false, message: error.message });
   }
 };
-
 // API to get dashboard data for admin panel
 const adminDashboard = async (req, res) => {
   try {
@@ -187,8 +183,7 @@ const adminDashboard = async (req, res) => {
     res.json({ success: false, message: error.message });
   }
 };
-
-// API to send admin password reset OTP via Resend
+// API to send admin password reset OTP
 const sendAdminResetOtp = async (req, res) => {
   try {
     const { email } = req.body;
@@ -205,27 +200,17 @@ const sendAdminResetOtp = async (req, res) => {
     const otp = String(Math.floor(100000 + Math.random() * 900000));
 
     admin.resetOtp = otp;
-    admin.resetOtpExpireAt = Date.now() + 15 * 60 * 1000; // 15 minutes
+    admin.resetOtpExpireAt = Date.now() + 2 * 60 * 1000; // 2 minutes, same as user flow
     await admin.save();
 
-    const { error } = await resend.emails.send({
-      from: 'onboarding@resend.dev',
+    const mailOptions = {
+      from: `"HamroDoctor Admin" <${process.env.EMAIL_USER}>`,
       to: admin.email,
       subject: "Admin Password Reset OTP - HamroDoctor",
-      html: `
-        <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
-          <h2 style="color: #5f6FFF;">HamroDoctor Admin Panel</h2>
-          <p>Your OTP code to reset your admin password is:</p>
-          <h1 style="color: #333; letter-spacing: 4px;">${otp}</h1>
-          <p>This code is valid for <strong>15 minutes</strong>.</p>
-        </div>
-      `,
-    });
+      text: `Your OTP for resetting your HamroDoctor admin password is ${otp}. It is valid for 2 minutes.`,
+    };
 
-    if (error) {
-      console.log('Resend Error:', error);
-      return res.json({ success: false, message: error.message });
-    }
+    await transporter.sendMail(mailOptions);
 
     res.json({ success: true, message: "OTP sent to admin email" });
   } catch (error) {
@@ -274,7 +259,6 @@ const resetAdminPassword = async (req, res) => {
     res.json({ success: false, message: error.message });
   }
 };
-
 // API to get all cancelled + paid appointments awaiting doctor reassignment
 const needsReassignment = async (req, res) => {
   try {
@@ -340,12 +324,12 @@ const reassignAppointment = async (req, res) => {
       isApproved: false,
     });
 
-    // notify the patient via Resend
+    // notify the patient
     try {
       const { userData } = appointmentData;
 
-      await resend.emails.send({
-        from: 'onboarding@resend.dev',
+      await transporter.sendMail({
+        from: `"HamroDoctor" <${process.env.EMAIL_USER}>`,
         to: userData.email,
         subject: "Your Appointment Has Been Reassigned - HamroDoctor",
         html: `
@@ -374,15 +358,4 @@ const reassignAppointment = async (req, res) => {
   }
 };
 
-export {
-  addDoctor,
-  loginAdmin,
-  allDoctors,
-  appointmentsAdmin,
-  appointmentCancel,
-  adminDashboard,
-  sendAdminResetOtp,
-  resetAdminPassword,
-  needsReassignment,
-  reassignAppointment,
-};
+export { addDoctor, loginAdmin, allDoctors, appointmentsAdmin,appointmentCancel,  adminDashboard,sendAdminResetOtp, resetAdminPassword,needsReassignment, reassignAppointment }

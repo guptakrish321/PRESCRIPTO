@@ -2,9 +2,7 @@ import doctorModel from "../models/doctorModel.js";
 import appointmentModel from "../models/appointmentModel.js";
 import bycrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import { Resend } from "resend";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
+import transporter from "../config/nodemailer.js";
 
 const changeAvailability = async (req, res) => {
   try {
@@ -30,7 +28,6 @@ const doctorList = async (req, res) => {
     res.json({ success: false, message: error.message });
   }
 };
-
 // API for doctor Login
 const loginDoctor = async (req, res) => {
   try {
@@ -54,7 +51,6 @@ const loginDoctor = async (req, res) => {
     res.json({ success: false, message: error.message });
   }
 };
-
 const appointmentsDoctor = async (req, res) => {
   try {
     const docId = req.docId;
@@ -119,12 +115,12 @@ const appointmentCancel = async (req, res) => {
       await doctorModel.findByIdAndUpdate(docId, { slots_booked });
     }
 
-    // Notify the patient by email via Resend
+    // Notify the patient by email
     try {
       const { userData, docData } = appointmentData;
 
-      await resend.emails.send({
-        from: 'onboarding@resend.dev',
+      const mailOptions = {
+        from: `"HamroDoctor" <${process.env.EMAIL_USER}>`,
         to: userData.email,
         subject: "Appointment Cancelled - HamroDoctor",
         html: `
@@ -142,7 +138,9 @@ const appointmentCancel = async (req, res) => {
             <p>Please book another appointment at your convenience. We apologize for the inconvenience.</p>
           </div>
         `,
-      });
+      };
+
+      await transporter.sendMail(mailOptions);
     } catch (emailError) {
       console.log("Failed to send cancellation email:", emailError.message);
     }
@@ -218,7 +216,7 @@ const updateDoctorProfile = async (req, res) => {
   }
 };
 
-// API to send doctor password reset OTP via Resend
+// API to send doctor password reset OTP
 const sendDoctorResetOtp = async (req, res) => {
   try {
     const { email } = req.body;
@@ -235,27 +233,17 @@ const sendDoctorResetOtp = async (req, res) => {
     const otp = String(Math.floor(100000 + Math.random() * 900000));
 
     doctor.resetOtp = otp;
-    doctor.resetOtpExpireAt = Date.now() + 15 * 60 * 1000; // 15 minutes
+    doctor.resetOtpExpireAt = Date.now() + 2 * 60 * 1000; // 2 minutes
     await doctor.save();
 
-    const { error } = await resend.emails.send({
-      from: 'onboarding@resend.dev',
+    const mailOptions = {
+      from: `"HamroDoctor" <${process.env.EMAIL_USER}>`,
       to: doctor.email,
       subject: "Password Reset OTP - HamroDoctor",
-      html: `
-        <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
-          <h2 style="color: #5f6FFF;">HamroDoctor Doctor Portal</h2>
-          <p>Your OTP code to reset your account password is:</p>
-          <h1 style="color: #333; letter-spacing: 4px;">${otp}</h1>
-          <p>This code is valid for <strong>15 minutes</strong>.</p>
-        </div>
-      `,
-    });
+      text: `Your OTP for resetting your HamroDoctor account password is ${otp}. It is valid for 2 minutes.`,
+    };
 
-    if (error) {
-      console.log('Resend Error:', error);
-      return res.json({ success: false, message: error.message });
-    }
+    await transporter.sendMail(mailOptions);
 
     res.json({ success: true, message: "OTP sent to your email" });
   } catch (error) {
@@ -305,7 +293,7 @@ const resetDoctorPassword = async (req, res) => {
   }
 };
 
-// API to approve appointment (doctor confirms booking, triggers email to user via Resend)
+// API to approve appointment (doctor confirms booking, triggers email to user)
 const approveAppointment = async (req, res) => {
   try {
     const docId = req.docId;
@@ -330,8 +318,8 @@ const approveAppointment = async (req, res) => {
     try {
       const { userData, docData, slotDate, slotTime, amount } = appointmentData;
 
-      await resend.emails.send({
-        from: 'onboarding@resend.dev',
+      const mailOptions = {
+        from: `"HamroDoctor" <${process.env.EMAIL_USER}>`,
         to: userData.email,
         subject: "Appointment Confirmed - HamroDoctor",
         html: `
@@ -351,7 +339,9 @@ const approveAppointment = async (req, res) => {
             <p>See you soon!</p>
           </div>
         `,
-      });
+      };
+
+      await transporter.sendMail(mailOptions);
     } catch (emailError) {
       console.log("Failed to send approval email:", emailError.message);
     }
@@ -363,17 +353,11 @@ const approveAppointment = async (req, res) => {
   }
 };
 
+
 export {
-  changeAvailability,
-  doctorList,
-  loginDoctor,
-  appointmentsDoctor,
-  appointmentCancel,
-  appointmentComplete,
-  doctorDashboard,
+  changeAvailability, doctorList, loginDoctor, appointmentsDoctor, appointmentCancel,
+  appointmentComplete, doctorDashboard,
   doctorProfile,
-  updateDoctorProfile,
-  sendDoctorResetOtp,
-  resetDoctorPassword,
-  approveAppointment,
+  updateDoctorProfile, sendDoctorResetOtp,
+  resetDoctorPassword, approveAppointment,
 };

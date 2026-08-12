@@ -6,10 +6,7 @@ import { v2 as cloudinary } from "cloudinary";
 import doctorModel from "../models/doctorModel.js";
 import appointmentModel from "../models/appointmentModel.js";
 import crypto from "crypto";
-import { Resend } from "resend";
-
-// Initialize Resend with API key
-const resend = new Resend(process.env.RESEND_API_KEY);
+import transporter from "../config/nodemailer.js";
 
 // API to register user
 const registerUser = async (req, res) => {
@@ -236,6 +233,7 @@ const cancelAppointment = async (req, res) => {
 
 // Helper function to generate HMAC-SHA256 signature dynamically for eSewa v2
 const generateEsewaSignature = (fields, secretKey) => {
+  // fields should be an object containing the keys and values, plus signed_field_names
   const signedFieldNames = fields.signed_field_names.split(',');
   const messageParts = signedFieldNames.map(field => `${field}=${fields[field]}`);
   const message = messageParts.join(',');
@@ -258,9 +256,11 @@ const paymentEsewa = async (req, res) => {
       });
     }
 
+    // Format amount cleanly to 2 decimal places as required by eSewa v2
     const amountStr = appointmentData.amount.toFixed(2);
     const transactionUuid = `${appointmentId}-${Date.now()}`;
 
+    // Save transactionUuid to appointment model for tracking
     await appointmentModel.findByIdAndUpdate(appointmentId, { transactionUuid });
 
     const signedFieldNames = "total_amount,transaction_uuid,product_code";
@@ -299,6 +299,7 @@ const paymentEsewa = async (req, res) => {
 // API to verify eSewa payment redirect callback
 const verifyEsewa = async (req, res) => {
   try {
+    // eSewa sends data as POST body or query parameter
     const data = req.body?.data || req.query?.data;
 
     if (!data) {
@@ -309,6 +310,7 @@ const verifyEsewa = async (req, res) => {
     try {
       decodedData = JSON.parse(Buffer.from(data, 'base64').toString('utf-8'));
     } catch (e) {
+      // If Base64 decode fails, try direct JSON parse
       decodedData = typeof data === 'string' ? JSON.parse(data) : data;
     }
 
@@ -318,6 +320,7 @@ const verifyEsewa = async (req, res) => {
       return res.redirect(`${process.env.FRONTEND_URL}/my-appointments?status=failed`);
     }
 
+    // Generate expected signature dynamically using all fields returned in signed_field_names
     const expectedSignature = generateEsewaSignature(decodedData, process.env.ESEWA_SECRET_KEY);
 
     if (expectedSignature === signature && status === 'COMPLETE') {
@@ -332,8 +335,7 @@ const verifyEsewa = async (req, res) => {
     return res.redirect(`${process.env.FRONTEND_URL}/my-appointments?status=failed`);
   }
 };
-
-// API to send password reset OTP using Resend API
+// API to send password reset OTP
 const sendResetOtp = async (req, res) => {
   try {
     const { email } = req.body;
@@ -349,29 +351,18 @@ const sendResetOtp = async (req, res) => {
 
     const otp = String(Math.floor(100000 + Math.random() * 900000));
 
-    // Also fixed bug: resetOtpExpireAt set to 15 minutes instead of 2 minutes
     user.resetOtp = otp;
-    user.resetOtpExpireAt = Date.now() + 15 * 60 * 1000;
+    user.resetOtpExpireAt = Date.now() + 2 * 60 * 1000; // 15 minutes
     await user.save();
 
-    const { data, error } = await resend.emails.send({
-      from: 'onboarding@resend.dev',
+    const mailOptions = {
+      from: process.env.EMAIL_USER,
       to: user.email,
-      subject: 'Password Reset OTP - HamroDoctor',
-      html: `
-        <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px;">
-          <h2 style="color: #5f6FFF;">HamroDoctor Password Reset</h2>
-          <p>Your OTP code to reset your password is:</p>
-          <h1 style="color: #333; letter-spacing: 4px;">${otp}</h1>
-          <p>This code is valid for <strong>15 minutes</strong>.</p>
-        </div>
-      `,
-    });
+      subject: "Password Reset OTP - HamroDoctor",
+      text: `Your OTP for resetting your hamrodoctor password is ${otp}. It is valid for 15 minutes.`,
+    };
 
-    if (error) {
-      console.log('Resend Error:', error);
-      return res.json({ success: false, message: error.message });
-    }
+    await transporter.sendMail(mailOptions);
 
     res.json({ success: true, message: "OTP sent to your email" });
   } catch (error) {
@@ -430,7 +421,7 @@ export {
   listAppointment, 
   cancelAppointment, 
   paymentEsewa, 
-  verifyEsewa,
+  verifyEsewa ,
   sendResetOtp,
   resetPassword
 };
